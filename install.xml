@@ -1,0 +1,826 @@
+<?xml version="1.0" encoding="utf-8"?>
+<modification>
+    <code>Montonio Shipping v2</code>
+    <name>Montonio Shipping v2</name>
+    <version>1.1</version>
+    <author>https://seemned24.ee</author>
+    <link>https://eemned24.ee</link>
+
+<file path="catalog/view/theme/oct_ultrastore/template/checkout/oct_smartcheckout/smartcheckout.twig">
+        <operation>
+			<search><![CDATA[if (!json.html.recommended_poducts) {]]></search>
+			<add position="before"><![CDATA[
+			loadmontaniopickupaddress();
+			]]></add>
+        </operation>
+        <operation>
+			<search><![CDATA[$(document).on('change', 'select[name=\'country_id\']', function () {]]></search>
+			<add position="after"><![CDATA[
+	    	loadshipping();
+			]]></add>
+        </operation>
+        
+         <operation>
+			<search><![CDATA[$('#button-reward').on('click', function() {]]></search>
+			<add position="before"><![CDATA[
+	    	function loadshipping()
+                {																
+                					var countryCode= $('select[name=\'country_id\']').val();
+                					
+                																$.ajax({
+                																	url: 'index.php?route=extension/module/montonio/loadshipping&country_id='+countryCode,
+                																	dataType: 'html',
+                																	success: function(result) {
+                																		$('#montonioshipping').html(result);
+                																		
+                																	},
+                																	error: function(xhr, ajaxOptions, thrownError) {
+                																		alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+                																	}
+                																});
+                
+                }
+                function saveshippingmethod()
+                {
+                	  $.ajax({
+                        url: 'index.php?route=extension/module/montonio/updatepickupaddress',
+                        type: 'post',
+                        data: $('input[name="shipping_method"]:checked, select[name="pickuppoint"]'),
+                        dataType: 'html',
+                        success: function(json) {
+                				//alert(json);
+                				formChangeData();
+                		 },
+                        error: function(xhr, ajaxOptions, thrownError) {
+                            alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+                        }
+                    });
+                
+                }
+                function loadmontaniopickupaddress()
+                {
+                											
+                											var selectedShippingMethod = $('input[name="shipping_method"]:checked').val();
+                											if(selectedShippingMethod)
+                											{
+                													var parts = selectedShippingMethod.split("_"); 
+                													var countryCode = parts[1]; 
+                													var carrierCode = parts[2];
+                													var type = parts[3];
+                													
+                													if(type=='pickupPoint')
+                													{
+                																$.ajax({
+                																	url: 'index.php?route=extension/module/montonio&carrierCode='+carrierCode+'&countryCode='+countryCode,
+                																	dataType: 'html',
+                																	success: function(result) {
+                																		$('#pickup-points').html(result);
+                																		
+                																	},
+                																	error: function(xhr, ajaxOptions, thrownError) {
+                																		alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+                																	}
+                																});
+                														
+                													}
+                													else
+                													{
+                															$('#pickup-points').html('');
+                													}
+                											 }
+                
+                }
+			]]></add>
+        </operation>
+</file>	
+
+<file path="catalog/view/theme/oct_ultrastore/template/checkout/oct_smartcheckout/shipping_methods.twig">
+        <operation>
+			<search><![CDATA[{% for shipping_method in shipping_methods %}]]></search>
+			<add position="after"><![CDATA[
+			        {% set ff=0 %}
+					{% set foundv=0 %}
+					{% set foundmontinio=0 %}
+					{% if not shipping_method.error %}
+						 {% if shipping_method.quote|length == 1 %}
+							{% for key, value in shipping_method['quote'] %}
+							  {% set parts = value.code | split('_') %}
+								{% if 'montonio.montonio' in parts %}
+									{% set foundmontinio=1 %}
+								{% endif %}
+							{% endfor %}
+						{% endif %}
+						{% for key, value in shipping_method['quote'] %}
+							  {% set parts = value.code | split('_') %}
+								{% if 'montonio.montonio' in parts %}
+									{% set ff=1 %}
+								{% endif %}
+							{% endfor %}
+						{% endif %}
+			]]></add>
+        </operation>
+		
+		<operation>
+			<search><![CDATA[<div class="form-check-item p-3 mt-2 br-4">]]></search>
+			<add position="replace"><![CDATA[
+					<div class="form-check-item p-3 mt-2 br-4" {% if ff=='1' %}id="montonioshipping"{% endif %}>
+			]]></add>
+        </operation>
+        
+        <operation>
+			<search><![CDATA[<p class="fw-700 dark-text mb-2">{{ shipping_method.title }}</p>]]></search>
+			<add position="replace"><![CDATA[
+					<p class="fw-700 dark-text mb-2">{% if foundmontinio=='1' %}{{text_montonio}}{% else %}{{ shipping_method.title }}{% endif %}</p>
+			]]></add>
+        </operation>
+		
+		<operation>
+		<search><![CDATA[<div class="alert alert-danger fsz-14">{{ shipping_method.error }}</div>]]></search>
+			<add position="before" offset="1"><![CDATA[
+			{% if ff=='1' %}
+			<div class="form-check-item mt-4" style="border: 0;"><div id="pickup-points" style="padding-left: 0;"></div></div><br>
+			{% endif %}
+			]]></add>
+        </operation>
+		
+		
+		
+    </file>
+	
+	<file path="catalog/controller/checkout/oct_smartcheckout.php">
+        <operation error="skip">
+            <search><![CDATA[$this->session->data['comment'] = (isset($this->request->post['comment'])) ? strip_tags($this->request->post['comment']) : '';]]></search>
+            <add position="before"><![CDATA[
+			if(array_key_exists('pickuppoint',$this->request->post))
+					{
+							if (!empty($this->request->post['pickuppoint'])) 
+							{
+								$pickuppoint=explode('_',$this->request->post['pickuppoint']);	
+								$this->session->data['pickupPointsId'] = $pickuppoint[0];
+								$this->session->data['pickuppointname'] = $pickuppoint[1];
+								$shipping_s = explode('.', $this->request->post['shipping_method']);
+								$title=$this->session->data['shipping_methods'][$shipping_s[0]]['quote'][$shipping_s[1]]['title'].': '.$pickuppoint[1];
+								$this->session->data['shipping_methods'][$shipping_s[0]]['quote'][$shipping_s[1]]['title']=$title;
+								$this->session->data['shipping_method'] = $this->session->data['shipping_methods'][$shipping[0]]['quote'][$shipping[1]];
+							}
+					}
+            ]]></add>
+        </operation>
+    </file>
+	
+	<file path="catalog/model/checkout/order.php">
+        <operation error="skip">
+            <search><![CDATA[return $order_id;]]></search>
+            <add position="before"><![CDATA[
+			//montonio
+				if(isset($this->session->data['pickupPointsId']))
+				{
+						$this->db->query("UPDATE `" . DB_PREFIX . "order` SET pickupPointsId = '" . $this->db->escape($this->session->data['pickupPointsId']) . "' WHERE order_id = '" . (int)$order_id . "'");
+				}
+			//montonio
+            ]]></add>
+        </operation>
+		 <operation error="skip">
+            <search><![CDATA[public function editOrder($order_id, $data) {]]></search>
+            <add position="after"><![CDATA[
+			//montonio
+			if(isset($this->session->data['pickupPointsId']))
+			{
+					$this->db->query("UPDATE `" . DB_PREFIX . "order` SET pickupPointsId = '" . $this->db->escape($this->session->data['pickupPointsId']) . "' WHERE order_id = '" . (int)$order_id . "'");
+			}
+		   //montonio
+            ]]></add>
+        </operation>
+    </file>
+	
+	<file path="admin/controller/sale/order.php">
+        <operation error="skip">
+            <search><![CDATA[// Additional Tabs]]></search>
+            <add position="before"><![CDATA[
+			//montonio
+			
+			$data['shipping_code']=$order_info['shipping_code'];
+			$shipping_code=explode('_',$order_info['shipping_code']);
+			$data['shipping_code']=$shipping_code[0];
+			$data['shippingMethodId']=$order_info['shippingMethodId'];
+			//montonio
+            ]]></add>
+        </operation>
+		
+		<operation error="skip">
+            <search><![CDATA[public function invoice() {]]></search>
+            <add position="before"><![CDATA[
+			//montonio
+	
+				public function createshipping()
+				{
+						$this->load->language('sale/order');
+						$json = array();
+						if (isset($this->request->get['order_id'])) {
+							$order_id = $this->request->get['order_id'];
+						} else {
+							$order_id = 0;
+						}
+						
+						$this->load->model('sale/order');
+
+						$order_info = $this->model_sale_order->getOrder($order_id);
+						
+						$shippingcode=explode('_',$order_info['shipping_code']);
+						$pickupPointsId=$order_info['pickupPointsId'];
+						$shippingMethodType=$shippingcode[3];
+						
+						
+						$this->load->model('sale/order');
+						$order_products = $this->model_sale_order->getOrderProducts($order_id);
+
+						$total_weight = 0;
+
+						foreach ($order_products as $product) {
+							// Get product weight
+							$this->load->model('catalog/product');
+							$product_info = $this->model_catalog_product->getProduct($product['product_id']);
+
+							if ($product_info) {
+								$weight = $product_info['weight'];
+								$quantity = $product['quantity'];
+
+								$total_weight += ($weight * $quantity);
+							}
+						}
+						
+						
+						$country='';
+						$country_query = $this->db->query("SELECT iso_code_2 FROM " . DB_PREFIX . "country WHERE country_id = '" . (int)$order_info['shipping_country_id'] . "'");
+						if ($country_query->num_rows) {
+							$country=$country_query->row['iso_code_2'];
+						}
+						
+						$sendercountry='';
+						$sendercountry_query = $this->db->query("SELECT iso_code_2 FROM " . DB_PREFIX . "country WHERE country_id = '" . (int)$this->config->get('shipping_montonio_country') . "'");
+						if ($sendercountry_query->num_rows) {
+							$sendercountry=$sendercountry_query->row['iso_code_2'];
+						}
+						
+						$senderzone='';
+						$senderzone_query = $this->db->query("SELECT name FROM " . DB_PREFIX . "zone  WHERE zone_id= '" . (int)$this->config->get('shipping_montonio_region') . "'");
+						if ($senderzone_query->num_rows) {
+							$senderzone=$senderzone_query->row['name'];
+						}
+						
+						
+					if($this->config->get('shipping_montonio_test'))
+					{
+						$apiurl='https://sandbox-shipping.montonio.com/api/v2';
+					}
+					else
+					{
+						$apiurl='https://shipping.montonio.com/api/v2';
+					}
+
+					$token = $this->montonioGenerateToken();
+
+					if (!$token) {
+						$json['error'] = $this->language->get('error_montonio_credentials');
+						$this->response->addHeader('Content-Type: application/json');
+						$this->response->setOutput(json_encode($json));
+						return;
+					}
+						
+						$curl = curl_init();
+
+						curl_setopt_array($curl, array(
+						  CURLOPT_URL => $apiurl.'/shipments',
+						  CURLOPT_RETURNTRANSFER => true,
+						  CURLOPT_ENCODING => '',
+						  CURLOPT_MAXREDIRS => 10,
+						  CURLOPT_TIMEOUT => 0,
+						  CURLOPT_FOLLOWLOCATION => true,
+						  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+						  CURLOPT_CUSTOMREQUEST => 'POST',
+						  CURLOPT_POSTFIELDS =>'{
+							"sender": {
+								"name": "'.$this->config->get('shipping_montonio_name').'",
+								"companyName": "'.$this->config->get('shipping_montonio_companyname').'",
+								"streetAddress": "'.$this->config->get('shipping_montonio_streetaddress').'",
+								"locality": "'.$this->config->get('shipping_montonio_locality').'",
+								"region": "'.$senderzone.'",
+								"postalCode": "'.$this->config->get('shipping_montonio_postalcode').'",
+								"country": "'.$sendercountry.'",
+								"phoneCountryCode": "'.$this->config->get('shipping_montonio_phonecountrycode').'",
+								"phoneNumber": "'.$this->config->get('shipping_montonio_phonenumber').'",
+								"email":"'.$this->config->get('shipping_montonio_email').'"
+							},
+							"receiver": {
+								"name": "'.$order_info['firstname'].' '.$order_info['lastname'].'",
+								"companyName": "'.$order_info['shipping_company'].'",
+								"streetAddress": "'.$order_info['shipping_address_1'].' '.$order_info['shipping_address_2'].'",
+								"locality": "'.$order_info['shipping_city'].'",
+								"region": "'.$order_info['shipping_zone'].'",
+								"postalCode": "'.$order_info['shipping_postcode'].'",
+								"country": "'.$country.'",
+								"phoneCountryCode": "372",
+								"phoneNumber": "'.$order_info['telephone'].'",
+								"email": "'.$order_info['email'].'"
+							},
+							"merchantReference": "order '.$order_id.'",
+							"montonioOrderUuid": "4b31eeaf-fb08-4414-af3c-ab9e93b9332a",
+							"shippingMethod": {
+								"type": "'.$shippingMethodType.'",
+								"id": "'.$pickupPointsId.'"
+							},
+							"parcels": [
+								{
+									"weight": '.$total_weight.'
+								}
+							]
+						}',
+						  CURLOPT_HTTPHEADER => array(
+							'Content-Type: application/json',
+							'Accept: application/json',
+							'Authorization: Bearer '.$token,
+							'Cookie: AWSALB=LSZTDlvw4X8wK1CSHsrLXchgCOHyfnGT+INFKcmcFQkhq00HgWfMD3+saYSLup1INBfCwSPBTLjVOz6yn8U7tElx5JuxeRKg1DbzyL7cHsRf4DFc5ihoHhRNYN0v; AWSALBCORS=LSZTDlvw4X8wK1CSHsrLXchgCOHyfnGT+INFKcmcFQkhq00HgWfMD3+saYSLup1INBfCwSPBTLjVOz6yn8U7tElx5JuxeRKg1DbzyL7cHsRf4DFc5ihoHhRNYN0v'
+						  ),
+						));
+
+						 $response = curl_exec($curl);
+						
+						curl_close($curl);
+						$api_methods = json_decode($response, true);
+						
+						if (array_key_exists('id',$api_methods)) {
+							$shipmentData=json_encode($api_methods);
+							$this->db->query("UPDATE `" . DB_PREFIX . "order` SET shippingMethodId = '" . $this->db->escape($api_methods['id']) . "',shipmentData = '" . $this->db->escape($shipmentData) . "' WHERE order_id = '" . (int)$order_id . "'");
+							$json['success']=$this->language->get('text_montonio_shipmentcreatesuccess');
+						}
+						else
+						{
+							$error='';
+							if(is_array($api_methods['message']))
+							{
+								foreach($api_methods['message'] as $message)
+								{
+									$error .=$message;
+								}
+							}
+							else
+							{
+								$error .=$api_methods['message'];
+							}
+							$json['error']=$error.', statusCode: '.$api_methods['statusCode'];
+						}
+						
+						$this->response->addHeader('Content-Type: application/json');
+						$this->response->setOutput(json_encode($json));
+				}
+				
+				public function getshipping()
+				{
+						$this->load->language('sale/order');
+						$json = array();
+						if (isset($this->request->get['shippingMethodId'])) {
+							$shippingMethodId = $this->request->get['shippingMethodId'];
+						} else {
+							$shippingMethodId = 0;
+						}
+						
+					if($this->config->get('shipping_montonio_test'))
+					{
+						$apiurl='https://sandbox-shipping.montonio.com/api/v2';
+					}
+					else
+					{
+						$apiurl='https://shipping.montonio.com/api/v2';
+					}
+
+					$token = $this->montonioGenerateToken();
+
+					if (!$token) {
+						$json['error'] = $this->language->get('error_montonio_credentials');
+						$this->response->addHeader('Content-Type: application/json');
+						$this->response->setOutput(json_encode($json));
+						return;
+					}
+						
+						$curl = curl_init();
+
+						curl_setopt_array($curl, array(
+						  CURLOPT_URL => $apiurl.'/shipments/'.$shippingMethodId,
+						  CURLOPT_RETURNTRANSFER => true,
+						  CURLOPT_ENCODING => '',
+						  CURLOPT_MAXREDIRS => 10,
+						  CURLOPT_TIMEOUT => 0,
+						  CURLOPT_FOLLOWLOCATION => true,
+						  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+						  CURLOPT_CUSTOMREQUEST => 'GET',
+						  CURLOPT_HTTPHEADER => array(
+							'Accept: application/json',
+							'Authorization: Bearer '.$token,
+							'Cookie: AWSALB=mqmcIeshzITZ5x/ANMGy0DCjq987kq9zTYGkVuUZ4Px6JyrHjuljIS0GgEkuQMGgXB8ENbFlYiElcKe7ZLCS22MuhYMVAg39dSzEmuH4uITCqXHzBdy7QJCSLA4a; AWSALBCORS=mqmcIeshzITZ5x/ANMGy0DCjq987kq9zTYGkVuUZ4Px6JyrHjuljIS0GgEkuQMGgXB8ENbFlYiElcKe7ZLCS22MuhYMVAg39dSzEmuH4uITCqXHzBdy7QJCSLA4a'
+						  ),
+						));
+
+						$response = curl_exec($curl);
+
+						curl_close($curl);
+						
+						$api_methods = json_decode($response, true);
+						
+						if (array_key_exists('id',$api_methods)) {
+							$html='';
+							$html .='<div><b>'.$this->language->get('text_montonio_shipmentstatus').'</b> '.$api_methods['status'].'</div><br>';
+							$html .='<div><b>'.$this->language->get('text_montonio_trackingnumber').'</b> '.$api_methods['parcels'][0]['carrierParcelId'].'</div><br>';
+							$html .='<div><b>'.$this->language->get('text_montonio_trackinglink').'</b> <a href="'.$api_methods['parcels'][0]['trackingLink'].'" target="_blank">'.$api_methods['parcels'][0]['trackingLink'].'</a></div>';
+							$json['success']=$html;
+						}
+						else
+						{
+							$error='';
+							if(is_array($api_methods['message']))
+							{
+								foreach($api_methods['message'] as $message)
+								{
+									$error .=$message;
+								}
+							}
+							else
+							{
+								$error .=$api_methods['message'];
+							}
+							$json['error']=$error.', statusCode: '.$api_methods['statusCode'];	
+							
+						}
+						
+						$this->response->addHeader('Content-Type: application/json');
+						$this->response->setOutput(json_encode($json));
+				}
+				
+				public function downloadlabel()
+				{
+					ob_start();
+					$this->load->language('sale/order');
+					$json = array();
+						if (isset($this->request->get['shippingMethodId'])) {
+							$shippingMethodId = $this->request->get['shippingMethodId'];
+						} else {
+							$shippingMethodId = 0;
+						}
+						
+					if($this->config->get('shipping_montonio_test'))
+					{
+						$apiurl='https://sandbox-shipping.montonio.com/api/v2';
+					}
+					else
+					{
+						$apiurl='https://shipping.montonio.com/api/v2';
+					}
+
+					$token = $this->montonioGenerateToken();
+
+					if (!$token) {
+						header('Content-Type: text/plain');
+						echo $this->language->get('error_montonio_credentials');
+						return;
+					}
+						
+
+						$curl = curl_init();
+
+						curl_setopt_array($curl, array(
+						  CURLOPT_URL => $apiurl.'/label-files',
+						  CURLOPT_RETURNTRANSFER => true,
+						  CURLOPT_ENCODING => '',
+						  CURLOPT_MAXREDIRS => 10,
+						  CURLOPT_TIMEOUT => 0,
+						  CURLOPT_FOLLOWLOCATION => true,
+						  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+						  CURLOPT_CUSTOMREQUEST => 'POST',
+						  CURLOPT_POSTFIELDS =>'{
+							"shipmentIds": [
+								"'.$shippingMethodId.'"
+							],
+							"pageSize": "A4",
+							"labelsPerPage": 4,
+							"orderLabelsBy": "createdAt"
+						}',
+						  CURLOPT_HTTPHEADER => array(
+							'Content-Type: application/json',
+							'Authorization: Bearer '.$token,
+							'Cookie: AWSALB=/b3LdIlLqIYZDmbrJ1lc66Wi+a3twfJ8DHBoJe3rxMux11BeuGOstK4wD8oAraBlBegVui0WbQ7pSVKOmv4G3FhXZhelI9kLsfYeB5Rel7YnMURSWzX/RKTvkcnp; AWSALBCORS=/b3LdIlLqIYZDmbrJ1lc66Wi+a3twfJ8DHBoJe3rxMux11BeuGOstK4wD8oAraBlBegVui0WbQ7pSVKOmv4G3FhXZhelI9kLsfYeB5Rel7YnMURSWzX/RKTvkcnp'
+						  ),
+						));
+						$response = curl_exec($curl);
+
+						curl_close($curl);
+						$api_methods = json_decode($response, true);
+						if (array_key_exists('id',$api_methods)) {
+							$id=$api_methods['id'];
+							
+							echo $apiurl.'/label-files/'.$id;
+							$curl = curl_init();
+
+							curl_setopt_array($curl, array(
+							  CURLOPT_URL => $apiurl.'/label-files/'.$id,
+							  CURLOPT_RETURNTRANSFER => true,
+							  CURLOPT_ENCODING => '',
+							  CURLOPT_MAXREDIRS => 10,
+							  CURLOPT_TIMEOUT => 0,
+							  CURLOPT_FOLLOWLOCATION => true,
+							  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+							  CURLOPT_CUSTOMREQUEST => 'GET',
+							  CURLOPT_HTTPHEADER => array(
+								'Authorization: Bearer '.$token,
+								'Cookie: AWSALB=3O3cp72fr+9g821iL/mJFfFGr3YryvIdedvF/tIu2DBeEAtQUTHmhFIiJxkWIJz6lwZYdEG9li+zwfAPvS2UUV16o7yEVLZZrLX054+ekFRP0puwNaQTYTglw4+m; AWSALBCORS=3O3cp72fr+9g821iL/mJFfFGr3YryvIdedvF/tIu2DBeEAtQUTHmhFIiJxkWIJz6lwZYdEG9li+zwfAPvS2UUV16o7yEVLZZrLX054+ekFRP0puwNaQTYTglw4+m'
+							  ),
+							));
+
+							$response = curl_exec($curl);
+							curl_close($curl);
+							$api_methods = json_decode($response, true);
+							if (array_key_exists('id',$api_methods)) {
+								
+								// URL of the PDF file
+								$pdfUrl = $api_methods['labelFileUrl'];
+
+								header('location:'.$pdfUrl);
+								
+							}
+							
+
+				}
+
+		}
+
+		protected function montonioGenerateToken()
+		{
+			$accessKey = trim((string)$this->config->get('shipping_montonio_key'));
+			$secretKey = trim((string)$this->config->get('shipping_montonio_secret'));
+
+			if (!$accessKey || !$secretKey) {
+				return null;
+			}
+
+			$header = array(
+				'typ' => 'JWT',
+				'alg' => 'HS256',
+			);
+
+			$payload = array(
+				'accessKey' => $accessKey,
+				'iat'       => time(),
+				'exp'       => time() + 3600,
+			);
+
+			$headerJson = json_encode($header, JSON_UNESCAPED_SLASHES);
+			$payloadJson = json_encode($payload, JSON_UNESCAPED_SLASHES);
+
+			if ($headerJson === false || $payloadJson === false) {
+				return null;
+			}
+
+			$headerEncoded = $this->montonioBase64UrlEncode($headerJson);
+			$payloadEncoded = $this->montonioBase64UrlEncode($payloadJson);
+
+			if ($headerEncoded === null || $payloadEncoded === null) {
+				return null;
+			}
+
+			$signature = hash_hmac('sha256', $headerEncoded . '.' . $payloadEncoded, $secretKey, true);
+			$signatureEncoded = $this->montonioBase64UrlEncode($signature);
+
+			if ($signatureEncoded === null) {
+				return null;
+			}
+
+			return $headerEncoded . '.' . $payloadEncoded . '.' . $signatureEncoded;
+		}
+
+		protected function montonioBase64UrlEncode($data)
+		{
+			$encoded = base64_encode($data);
+
+			if ($encoded === false) {
+				return null;
+			}
+
+			return rtrim(strtr($encoded, '+/', '-_'), '=');
+		}
+		//montonio
+            ]]></add>
+        </operation>
+    </file>
+	
+		 <file path="admin/language/en-gb/sale/order.php">
+        <operation error="skip">
+            <search><![CDATA[$_['entry_date_modified']        = 'Date Modified';]]></search>
+            <add position="before"><![CDATA[
+		//montonio
+
+			$_['text_shipment']              = 'Create Shipment';
+			$_['text_montonio_shipment_id']	 = 'Montonio Shipment ID';
+			$_['text_montonio_tracking_shipment']= 'Tracking Shipment';
+			$_['text_montonio_downloadlabel']= 'Download Label';
+			$_['text_montonio_shipmentdetail']= 'Shipment Detail';
+			$_['text_montonio_shipmentstatus']= 'Shipment Status:';
+			$_['text_montonio_trackingnumber']= 'Tracking Number:';
+			$_['text_montonio_trackinglink']= 'Tracking Link:';
+			$_['text_montonio_shipmentcreatesuccess']= 'Shipment Created Successfully';
+			$_['error_montonio_credentials'] = 'Montonio API credentials are not configured.';
+			
+
+			//montonio
+            ]]></add>
+        </operation>
+    </file>
+	
+	<file path="admin/language/et-ee/sale/order.php">
+        <operation error="skip">
+            <search><![CDATA[// Help]]></search>
+            <add position="before"><![CDATA[
+		//montonio
+
+			$_['text_shipment'] = 'Loo saadetis';
+			$_['text_montonio_shipment_id'] = 'Montonio saadetise ID';
+			$_['text_montonio_tracking_shipment']= 'Saadetise jälgimine';
+			$_['text_montonio_downloadlabel']= 'Laadi alla silt';
+			$_['text_montonio_shipmentdetail']= 'Saadetise üksikasjad';
+			$_['text_montonio_shipmentstatus']= 'Saadetise olek:';
+			$_['text_montonio_trackingnumber']= 'Jälgimisnumber:';
+			$_['text_montonio_trackinglink']= 'Jälgimislink:';
+			$_['text_montonio_shipmentcreatesuccess']= 'Saadetis edukalt loodud';
+			$_['error_montonio_credentials'] = 'Montonio API mandaadid ei ole seadistatud.';
+			
+
+			//montonio
+            ]]></add>
+        </operation>
+    </file>
+	
+	<file path="admin/language/lv/sale/order.php">
+        <operation error="skip">
+            <search><![CDATA[// Help]]></search>
+            <add position="before"><![CDATA[
+		//montonio
+
+			$_['text_shipment'] = 'Izveidot sūtījumu';
+			$_['text_montonio_shipment_id'] = 'Montonio sūtījuma ID';
+			$_['text_montonio_tracking_shipment']= 'Sūtījuma izsekošana';
+			$_['text_montonio_downloadlabel']= 'Lejupielādēt etiķeti';
+			$_['text_montonio_shipmentdetail']= 'Sūtījuma informācija';
+			$_['text_montonio_shipmentstatus']= 'Sūtījuma statuss:';
+			$_['text_montonio_trackingnumber']= 'Izsekošanas numurs:';
+			$_['text_montonio_trackinglink']= 'Izsekošanas saite:';
+			$_['text_montonio_shipmentcreatesuccess']= 'Sūtījums veiksmīgi izveidots';
+			$_['error_montonio_credentials'] = 'Montonio API piekļuves dati nav konfigurēti.';
+			
+
+			//montonio
+            ]]></add>
+        </operation>
+    </file>
+	
+	<file path="admin/language/ru-ru/sale/order.php">
+        <operation error="skip">
+            <search><![CDATA[// Help]]></search>
+            <add position="before"><![CDATA[
+		//montonio
+
+			$_['text_shipment'] = 'Создать отправку';
+			$_['text_montonio_shipment_id'] = 'ID отправки Montonio';
+			$_['text_montonio_tracking_shipment']= 'Отслеживание отправки';
+			$_['text_montonio_downloadlabel']= 'Загрузить этикетку';
+			$_['text_montonio_shipmentdetail']= 'Сведения об отправке';
+			$_['text_montonio_shipmentstatus']= 'Статус отправки:';
+			$_['text_montonio_trackingnumber']= 'Номер отслеживания:';
+			$_['text_montonio_trackinglink']= 'Ссылка для отслеживания:';
+			$_['text_montonio_shipmentcreatesuccess']= 'Отправка успешно создана';
+			$_['error_montonio_credentials'] = 'Учетные данные API Montonio не настроены.';
+			
+
+			//montonio
+            ]]></add>
+        </operation>
+    </file>
+	
+	 <file path="admin/model/sale/order.php">
+        <operation error="skip">
+            <search><![CDATA['date_added'              => $order_query->row['date_added'],]]></search>
+            <add position="before"><![CDATA[
+			'pickupPointsId'             => $order_query->row['pickupPointsId'],
+			'shippingMethodId'			=>$order_query->row['shippingMethodId'],
+            ]]></add>
+        </operation>
+    </file>
+	
+	<file path="admin/view/template/sale/order_info.twig">
+        <operation error="skip">
+            <search><![CDATA[<div class="pull-right"><a href="{{ invoice }}" target="_blank" data-toggle="tooltip" title="{{ button_invoice_print }}" class="btn btn-info"><i class="fa fa-print"></i></a>]]></search>
+            <add position="replace"><![CDATA[
+			<div class="pull-right">
+			{% if shipping_code=='montonio.montonio' and shippingMethodId=='' %}<a href="javascript:void(0);" id="createshipping" onClick="createShipping();"  data-toggle="tooltip" title="{{ text_shipment }}" class="btn btn-info">{{text_shipment}}</a>{% endif %}
+			{% if shipping_code=='montonio.montonio' and shippingMethodId!='' %}<a href="index.php?route=sale/order/downloadlabel&user_token={{ user_token }}&shippingMethodId={{ shippingMethodId }}"    data-toggle="tooltip" title="{{ text_montonio_downloadlabel }}" class="btn btn-info">{{text_montonio_downloadlabel}}</a>{% endif %}
+			{% if shipping_code=='montonio.montonio' and shippingMethodId!='' %}<a href="javascript:void(0);" id="trackingshipping" onClick="trackShipping();"  data-toggle="tooltip" title="{{ text_montonio_tracking_shipment }}" class="btn btn-info">{{text_montonio_tracking_shipment}}</a>{% endif %}
+		    <a href="{{ invoice }}" target="_blank" data-toggle="tooltip" title="{{ button_invoice_print }}" class="btn btn-info"><i class="fa fa-print"></i></a>
+			]]></add>
+        </operation>
+		
+		<operation error="skip">
+            <search><![CDATA[<div class="tab-pane" id="tab-additional">]]></search>
+            <add position="before"><![CDATA[
+			
+			<!-- montonio-->		
+			<div id="montonioshipmenttracking" class="modal fade" role="dialog">
+			  <div class="modal-dialog">
+				<div class="modal-content">
+				  <div class="modal-header">
+					<button type="button" class="close" data-dismiss="modal">&times;</button>
+					<h4 class="modal-title">{{text_montonio_shipmentdetail}}</h4>
+				  </div>
+
+				  <div class="modal-body">
+				  </div>
+
+				  <div class="modal-footer">
+					<button type="button" class="btn btn-default" data-dismiss="modal">{{text_close}}</button>
+				  </div>
+				</div>
+			  </div>
+			</div>
+		  <!-- montonio-->
+			
+		    ]]></add>
+        </operation>
+		
+		<operation error="skip">
+            <search><![CDATA[$('#button-history').on('click', function() {]]></search>
+            <add position="before"><![CDATA[
+			/* montonio */
+			
+			function trackShipping()
+			  {
+				$.ajax({
+					  url: 'index.php?route=sale/order/getshipping&user_token={{ user_token }}&shippingMethodId={{ shippingMethodId }}',
+					  type: 'post',
+					  dataType: 'json',
+					  beforeSend: function() {
+						  $('#trackingshipping').button('loading');
+					  },
+					  complete: function() {
+						  $('#trackingshipping').button('reset');
+					  },
+					  success: function(json) {
+						  $('.alert-dismissible').remove();
+						  
+						  if (json['error']) {
+						   $('#content > .container-fluid').prepend('<div class="alert alert-danger alert-dismissible"><i class="fa fa-exclamation-circle"></i> ' + json['error'] + '</div>');
+						  }
+
+						  if (json['success']) {
+							$('#montonioshipmenttracking').modal('show');
+							$('#montonioshipmenttracking .modal-body').html(json['success']);
+						 }
+					  },
+					  error: function(xhr, ajaxOptions, thrownError) {
+						  alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+					  }
+				  });
+			  }
+
+			function createShipping()
+			{
+
+				  $.ajax({
+					  url: 'index.php?route=sale/order/createshipping&user_token={{ user_token }}&order_id={{ order_id }}',
+					  type: 'post',
+					  dataType: 'json',
+					  beforeSend: function() {
+						  $('#createshipping').button('loading');
+					  },
+					  complete: function() {
+						  $('#createshipping').button('reset');
+					  },
+					  success: function(json) {
+						  $('.alert-dismissible').remove();
+						  
+						  if (json['error']) {
+						   $('#content > .container-fluid').prepend('<div class="alert alert-danger alert-dismissible"><i class="fa fa-exclamation-circle"></i> ' + json['error'] + '</div>');
+						  }
+						  
+						  if (json['success']) {
+						   alert(json['success']);
+						   window.location.reload();	
+						 }
+					  },
+					  error: function(xhr, ajaxOptions, thrownError) {
+						  alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+					  }
+				  });
+			}
+			
+			/* montonio */			
+		    ]]></add>
+        </operation>
+    </file>
+	
+
+</modification>
